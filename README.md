@@ -46,7 +46,7 @@ To stop it, press `Ctrl+C`.
 ```sh
 curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}'
 ```
 
 Expected: `200 OK`
@@ -59,7 +59,7 @@ Expected: `200 OK`
 ```sh
 curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}'
 ```
 
 Expected: `200 OK` — identical response from cache.
@@ -69,7 +69,7 @@ Expected: `200 OK` — identical response from cache.
 ```sh
 curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-002","idempotencyKey":"key-002"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-002","idempotencyKey":"key-002"}'
 ```
 
 Expected: `409 Conflict`
@@ -82,7 +82,7 @@ Expected: `409 Conflict`
 ```sh
 curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"XX-999","seatNumber":1,"customerId":"CUST-001","idempotencyKey":"key-003"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
+  -d '{"flightNumber":"XX-999","seatNumber":1,"customerId":"CUST-001","idempotencyKey":"key-003"}'
 ```
 
 Expected: `404 Not Found`
@@ -95,7 +95,7 @@ Expected: `404 Not Found`
 ```sh
 curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":21,"customerId":"CUST-001","idempotencyKey":"key-004"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
+  -d '{"flightNumber":"MH-101","seatNumber":21,"customerId":"CUST-001","idempotencyKey":"key-004"}'
 ```
 
 Expected: `404 Not Found`
