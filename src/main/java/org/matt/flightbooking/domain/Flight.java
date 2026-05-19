@@ -2,6 +2,7 @@ package org.matt.flightbooking.domain;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Flight {
     private final String flightNumber;
@@ -9,7 +10,7 @@ public class Flight {
 
     public Flight(String flightNumber, Map<Integer, Seat> seats) {
         this.flightNumber = flightNumber;
-        this.seats = Collections.unmodifiableMap(seats);
+        this.seats = new ConcurrentHashMap<>(seats);
     }
 
     public String getFlightNumber() {

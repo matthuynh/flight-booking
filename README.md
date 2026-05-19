@@ -100,7 +100,7 @@ curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
 
 Expected: `404 Not Found`
 ```json
-{"error":"Seat 21 not found on flight MH-101"}
+{"error":"Seat 21 not found"}
 ```
 
 ### Concurrency test — 10 parallel requests for the same seat
