@@ -27,19 +27,12 @@ The server starts on **http://localhost:8080**.
 
 To stop it, press `Ctrl+C`.
 
-## Build
-
-```sh
-./gradlew build
-```
-
-## Run tests
-
-```sh
-./gradlew test
-```
 
 ## API: POST /bookings
+
+Here are example requests. You can run them after starting the server. You should be able to copy and paste them
+directly into a separate terminal to run. You may run all of these commands in a single session (no need to restart
+the server).
 
 ### Book a seat
 
@@ -49,7 +42,7 @@ curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}'
 ```
 
-Expected: `200 OK`
+Expected: `HTTP 200`
 ```json
 {"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","message":"Seat booked successfully"}
 ```
@@ -116,6 +109,8 @@ done
 wait
 ```
 
+Expected: one line containing `200` and nine lines containing `409` (order may vary).
+
 ### Concurrency test — 10 parallel requests for the same seat and same customer ID with the same idempotency key
 
 All 10 should succeed with a 200. Only 1 request actually booked the seat, the other 9 should return the idempotent response.
@@ -124,9 +119,21 @@ All 10 should succeed with a 200. Only 1 request actually booked the seat, the o
 for i in $(seq 1 10); do
   curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
     -H "Content-Type: application/json" \
-    -d "{\"flightNumber\":\"MH-101\",\"seatNumber\":11,\"customerId\":\"CUST-001\",\"idempotencyKey\":\"conc-1\"}" &
+    -d "{\"flightNumber\":\"MH-101\",\"seatNumber\":11,\"customerId\":\"CUST-001\",\"idempotencyKey\":\"conc-idem-1\"}" &
 done
 wait
 ```
 
-Expected: one line containing `200` and nine lines containing `409` (order may vary).
+Expected: all 10 lines containing `200`
+
+## Next steps
+The next steps would be to productionize the system:
+- Rather than use an in-memory store, flight data and idempotency keys should be stored on disk (eg. PostgreSQL)
+- Idempotency keys would have a short TTL such as 24 hours as they're just meant for client retries
+- The DB writes should be wrapped in a transaction, if a write fails we should rollback (atomicity)
+- Observability. Adding in logging and metrics. For example if writes to the DB keep failing, that could trigger an alarm.
+One good metric would be request volume to see traffic spikes.
+- Unit testing, integration testing, synthetic testing
+
+This system also only supports booking a flight. Other business concerns could be removing a booking, modifying your
+seat number on a booking, searching for a flight.
