@@ -103,7 +103,7 @@ Expected: `404 Not Found`
 {"error":"Seat 21 not found"}
 ```
 
-### Concurrency test — 10 parallel requests for the same seat
+### Concurrency test — 10 parallel requests for the same seat, but with different customer IDs and different idempotency keys
 
 Exactly one should succeed (200) and nine should fail (409):
 
@@ -112,6 +112,19 @@ for i in $(seq 1 10); do
   curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
     -H "Content-Type: application/json" \
     -d "{\"flightNumber\":\"MH-101\",\"seatNumber\":5,\"customerId\":\"CUST-00$i\",\"idempotencyKey\":\"conc-$i\"}" &
+done
+wait
+```
+
+### Concurrency test — 10 parallel requests for the same seat and same customer ID with the same idempotency key
+
+All 10 should succeed with a 200. Only 1 request actually booked the seat, the other 9 should return the idempotent response.
+
+```sh
+for i in $(seq 1 10); do
+  curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
+    -H "Content-Type: application/json" \
+    -d "{\"flightNumber\":\"MH-101\",\"seatNumber\":11,\"customerId\":\"CUST-001\",\"idempotencyKey\":\"conc-1\"}" &
 done
 wait
 ```

@@ -23,6 +23,10 @@ public class BookingService {
     }
 
     public BookingResponse bookSeat(BookingRequest request) {
+        if (request.idempotencyKey() == null) {
+            throw new IllegalArgumentException("idempotencyKey is required");
+        }
+
         BookingResponse cached = idempotencyStore.get(request.idempotencyKey());
         if (cached != null) {
             return cached;
@@ -40,6 +44,8 @@ public class BookingService {
 
         synchronized (seat) {
             if (seat.isBooked()) {
+                BookingResponse existingResponse = idempotencyStore.get(request.idempotencyKey());
+                if (existingResponse != null) return existingResponse;
                 throw new SeatAlreadyBookedException(request.seatNumber());
             }
             seat.book(request.customerId());
