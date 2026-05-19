@@ -44,9 +44,9 @@ To stop it, press `Ctrl+C`.
 ### Book a seat
 
 ```sh
-curl -s -X POST http://localhost:8080/bookings \
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
 ```
 
 Expected: `200 OK`
@@ -57,9 +57,9 @@ Expected: `200 OK`
 ### Repeat with the same idempotency key (returns cached response)
 
 ```sh
-curl -s -X POST http://localhost:8080/bookings \
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
 ```
 
 Expected: `200 OK` — identical response from cache.
@@ -67,9 +67,9 @@ Expected: `200 OK` — identical response from cache.
 ### Attempt to book an already-taken seat with a new idempotency key
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8080/bookings \
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-002","idempotencyKey":"key-002"}'
+  -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-002","idempotencyKey":"key-002"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
 ```
 
 Expected: `409 Conflict`
@@ -80,9 +80,9 @@ Expected: `409 Conflict`
 ### Unknown flight
 
 ```sh
-curl -s -X POST http://localhost:8080/bookings \
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"XX-999","seatNumber":1,"customerId":"CUST-001","idempotencyKey":"key-003"}' | jq
+  -d '{"flightNumber":"XX-999","seatNumber":1,"customerId":"CUST-001","idempotencyKey":"key-003"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
 ```
 
 Expected: `404 Not Found`
@@ -93,9 +93,9 @@ Expected: `404 Not Found`
 ### Seat number out of range
 
 ```sh
-curl -s -X POST http://localhost:8080/bookings \
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
   -H "Content-Type: application/json" \
-  -d '{"flightNumber":"MH-101","seatNumber":21,"customerId":"CUST-001","idempotencyKey":"key-004"}' | jq
+  -d '{"flightNumber":"MH-101","seatNumber":21,"customerId":"CUST-001","idempotencyKey":"key-004"}' | jq -R 'if startswith("HTTP") then . else fromjson end'
 ```
 
 Expected: `404 Not Found`
@@ -109,11 +109,11 @@ Exactly one should succeed (200) and nine should fail (409):
 
 ```sh
 for i in $(seq 1 10); do
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/bookings \
+  curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8080/bookings \
     -H "Content-Type: application/json" \
     -d "{\"flightNumber\":\"MH-101\",\"seatNumber\":5,\"customerId\":\"CUST-00$i\",\"idempotencyKey\":\"conc-$i\"}" &
 done
 wait
 ```
 
-Expected: one `200` and nine `409` lines (order may vary).
+Expected: one line containing `200` and nine lines containing `409` (order may vary).
