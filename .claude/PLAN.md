@@ -125,6 +125,17 @@ for (int i = 1; i <= 20; i++)
 
 ---
 
+## Implementation Steps
+
+| # | Step | Status |
+|---|---|---|
+| 1 | Create data model (`Seat.java`, `Flight.java`) and DTOs (`BookingRequest.java`, `BookingResponse.java`, exceptions) | ⬜ TODO |
+| 2 | Create in-memory stores (`FlightStore.java`, `IdempotencyStore.java`) | ⬜ TODO |
+| 3 | Create booking service (`BookingService.java`) | ⬜ TODO |
+| 4 | Create REST controller (`BookingController.java`, `GlobalExceptionHandler.java`) | ⬜ TODO |
+
+---
+
 ## Verification
 
 1. Start server: `./gradlew bootRun`
