@@ -1,7 +1,7 @@
 # Plan: Flight Booking System
 
 ## Context
-Bootstrap a minimal flight seat booking feature on an existing bare Spring Boot 4.0.6 / Java 21 project. The project has no domain logic yet — only a `@SpringBootApplication` main class. The goal is to add a single `POST /bookings` REST endpoint that lets a client book a named seat on a known flight, with thread-safe overbooking prevention and clear HTTP error codes. All state is in-memory; no database is used.
+Bootstrap a minimal flight seat booking feature on an existing bare Spring Boot 4.0.6 / Java 21 project. The project has no domain logic yet — only a `@SpringBootApplication` main class. The goal is to add a single `POST /bookings` REST endpoint that lets a client book a numbered seat on a known flight, with thread-safe overbooking prevention, idempotency support, and clear HTTP error codes. All state is in-memory; no database is used.
 
 ---
 
@@ -11,18 +11,19 @@ Bootstrap a minimal flight seat booking feature on an existing bare Spring Boot 
 org.matt.flightbooking/
 ├── domain/
 │   ├── Seat.java            — mutable domain object (seat number + booked flag + customerId)
-│   └── Flight.java          — immutable after init; Map<String, Seat> for O(1) lookup
+│   └── Flight.java          — immutable after init; Map<Integer, Seat> for O(1) lookup
 ├── dto/
-│   ├── BookingRequest.java  — Java record {flightNumber, seatNumber, customerId}
+│   ├── BookingRequest.java  — Java record {flightNumber, seatNumber, customerId, idempotencyKey}
 │   └── BookingResponse.java — Java record {flightNumber, seatNumber, customerId, message}
 ├── exception/
 │   ├── FlightNotFoundException.java
 │   ├── SeatNotFoundException.java
 │   └── SeatAlreadyBookedException.java
 ├── store/
-│   └── FlightStore.java     — @Component; pre-loads MH-101 via @PostConstruct
+│   ├── FlightStore.java          — @Component; pre-loads MH-101 via @PostConstruct
+│   └── IdempotencyStore.java     — @Component; ConcurrentHashMap<String, BookingResponse>
 ├── service/
-│   └── BookingService.java  — business logic + concurrency control
+│   └── BookingService.java  — business logic + concurrency control + idempotency check
 └── controller/
     ├── BookingController.java       — POST /bookings
     └── GlobalExceptionHandler.java  — @RestControllerAdvice maps exceptions → HTTP status
@@ -33,14 +34,12 @@ org.matt.flightbooking/
 ## Pre-Loaded Data
 
 - **Flight number:** `MH-101`
-- **Seats:** 20 seats — rows 1–5, columns A/B/C/D (e.g. `1A`, `3C`, `5D`)
+- **Seats:** 20 seats, numbered 1–20
 
 Generated in `FlightStore.init()`:
 ```java
-String[] cols = {"A", "B", "C", "D"};
-for (int row = 1; row <= 5; row++)
-    for (String col : cols)
-        seats.add(new Seat(row + col));
+for (int i = 1; i <= 20; i++)
+    seats.add(new Seat(i));
 ```
 
 ---
@@ -51,6 +50,13 @@ for (int row = 1; row <= 5; row++)
 - Lock is per-seat, not global — concurrent bookings for different seats don't block each other.
 - `Seat.booked` and `Seat.customerId` are `volatile` for cross-thread visibility.
 - `AtomicBoolean` alone is insufficient because we must atomically read `booked` AND set `customerId`.
+
+**Idempotency:** Client provides an `idempotencyKey` string in the request body.
+- `IdempotencyStore` holds a `ConcurrentHashMap<String, BookingResponse>`.
+- In `BookingService.bookSeat()`, check the store before processing: if the key exists, return the cached `BookingResponse` immediately (no seat mutation).
+- After a successful booking, store the response keyed by `idempotencyKey`.
+- Idempotency check happens before the seat lock — a cached hit is a fast-path return with no contention.
+- Only successful bookings (200 OK) are cached; error responses are not stored.
 
 **Exception → HTTP mapping:**
 | Exception | HTTP Status |
@@ -77,6 +83,7 @@ for (int row = 1; row <= 5; row++)
 | Create | `src/main/java/org/matt/flightbooking/exception/SeatNotFoundException.java` |
 | Create | `src/main/java/org/matt/flightbooking/exception/SeatAlreadyBookedException.java` |
 | Create | `src/main/java/org/matt/flightbooking/store/FlightStore.java` |
+| Create | `src/main/java/org/matt/flightbooking/store/IdempotencyStore.java` |
 | Create | `src/main/java/org/matt/flightbooking/service/BookingService.java` |
 | Create | `src/main/java/org/matt/flightbooking/controller/BookingController.java` |
 | Create | `src/main/java/org/matt/flightbooking/controller/GlobalExceptionHandler.java` |
@@ -93,17 +100,22 @@ for (int row = 1; row <= 5; row++)
 
 **Request:**
 ```json
-{"flightNumber": "MH-101", "seatNumber": "3C", "customerId": "CUST-001"}
+{"flightNumber": "MH-101", "seatNumber": 7, "customerId": "CUST-001", "idempotencyKey": "uuid-or-any-string"}
 ```
 
-**200 OK:**
+**200 OK (new booking):**
 ```json
-{"flightNumber": "MH-101", "seatNumber": "3C", "customerId": "CUST-001", "message": "Seat booked successfully"}
+{"flightNumber": "MH-101", "seatNumber": 7, "customerId": "CUST-001", "message": "Seat booked successfully"}
+```
+
+**200 OK (duplicate idempotency key — returns cached response):**
+```json
+{"flightNumber": "MH-101", "seatNumber": 7, "customerId": "CUST-001", "message": "Seat booked successfully"}
 ```
 
 **409 Conflict (seat taken):**
 ```json
-{"error": "Seat 3C is already booked"}
+{"error": "Seat 7 is already booked"}
 ```
 
 **404 Not Found:**
@@ -116,9 +128,10 @@ for (int row = 1; row <= 5; row++)
 ## Verification
 
 1. Start server: `./gradlew bootRun`
-2. Book a seat: `curl -X POST http://localhost:8080/bookings -H "Content-Type: application/json" -d '{"flightNumber":"MH-101","seatNumber":"3C","customerId":"CUST-001"}'`
+2. Book a seat: `curl -X POST http://localhost:8080/bookings -H "Content-Type: application/json" -d '{"flightNumber":"MH-101","seatNumber":7,"customerId":"CUST-001","idempotencyKey":"key-001"}'`
 3. Confirm 200 OK response
-4. Repeat same request — confirm 409 Conflict
-5. Try unknown flight — confirm 404
-6. Try unknown seat — confirm 404
-7. Concurrency test: fire 10 parallel requests for the same seat, verify exactly one 200 and nine 409s
+4. Repeat same request with same `idempotencyKey` — confirm 200 OK with identical cached response
+5. Send same seat/flight but a different `idempotencyKey` — confirm 409 Conflict
+6. Try unknown flight — confirm 404
+7. Try seat number out of range (e.g. 21) — confirm 404
+8. Concurrency test: fire 10 parallel requests for the same seat with different idempotency keys, verify exactly one 200 and nine 409s
